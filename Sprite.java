@@ -17,4 +17,12 @@ public interface Sprite {
     double getX();
 
     double getY();
+
+    // Move the sprite by a pixel delta (dx, dy)
+    void move(double dx, double dy);
+
+    // Per-frame logic hook, called by the game loop before drawing (no-op by default).
+    // dt is the elapsed time in seconds since the previous frame.
+    default void update(double dt) {
+    }
 }

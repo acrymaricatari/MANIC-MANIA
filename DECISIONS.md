@@ -31,7 +31,7 @@ a shotgun-firing mode, and one that clears all obstacles within the player's rad
 | 18 | Changing background color each level | eyes |
 | 19 | Twist, part 1: Damage multiplier powerup | test / run |
 | 20 | Twist, part 2: Shotgun-firing mode powerup | test / run |
-| 21 | Twist, part 2: Shotgun-firing mode powerup | test / run |
+| 21 | Twist, part 2: Obstacle clearing powerup | test / run |
 | 22 | Optimization for consistent performance (FPS drops) | eyes + run |
 
 # Requirement
@@ -46,11 +46,11 @@ a shotgun-firing mode, and one that clears all obstacles within the player's rad
 
 # Entries
 
-> ## Entry 1:
-> **Prompt(s):** "INSERT PROMPT" <br>
-> **Result:** INSERT RESULT <br>
-> **Verified by:** INSERT VERIFICATION <br>
-> **Went Wrong:** INSERT WRONG <br>
+> ## Entry 2: Arrow-key / WASD movement
+> **Prompt(s):** "add arrow key and wasd movement to the player", "WASD triggers this error: 2026-12-08 21:12:06.257 java[48523:28321526] error messaging the mach port for IMKCFRunLoopWakeUpReliable"  <br>
+> **Result:** First prompt went well, with the WASD and arrow keys moving the player sprite (with circle hitbox) as expected. However, I saw a console message pop up whenever I used any of the WASD keys. With this, I asked Zoo Code in the 2nd prompt about this message, where it says that the message is completely harmless. Plus, it also added wall collisions for me (Entry 3). <br>
+> **Verified by:** ran java Main.java, used arrow keys which moved the player, and used WASD, which moved the player with console commands popping up. The player also cannot go beyond the walls, verifying the collision feature.<br>
+> **Went Wrong:** Zoo Code knew more than me when it came to diagnosing the issue, where I was wrong in believing that the message was an actual error. However, in trying to silence said message, it failed in its attempts and the message still lingers. <br>
 
 > ## Entry 2: 
 > **Prompt(s):** "INSERT PROMPT" <br>
