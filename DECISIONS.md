@@ -37,9 +37,47 @@ a shotgun-firing mode, and one that clears all obstacles within the player's rad
 # Requirement
 
 | Requirement | Where to see it |
-| ---- | ---- | ---- |
+| ---- | ---- |
 | Two kinds of opponents | Boss for each level with its own attack phase. Bosses also shoot patterns of pellets at the player. |
 | Three kinds of things in the world | Pellets shot from the enemy. Pellets shot from the player. Three consumeable powerups (TWIST) |
 | Three stages | Levels 1 to 3. Press "N" to skip to the next level. |
 | Animation | The player has a two frame idle cycle. Each boss has one idle frame, along with a three-frame attacking cycle. |
 | Twist | Three powerups, with one being a damage multiplier, a shotgun-firing mode, and one that clears all obstacles within the player's radius. |
+
+# Entries
+
+## Entry 1: 
+**Prompt(s):** "INSERT PROMPT"
+**Result:** INSERT RESULT
+**Verified by:** INSERT VERIFICATION
+**Went Wrong:** INSERT WRONG
+
+## Entry 2: 
+**Prompt(s):** "INSERT PROMPT"
+**Result:** INSERT RESULT
+**Verified by:** INSERT VERIFICATION
+**Went Wrong:** INSERT WRONG
+
+## Entry 3: 
+**Prompt(s):** "INSERT PROMPT"
+**Result:** INSERT RESULT
+**Verified by:** INSERT VERIFICATION
+**Went Wrong:** INSERT WRONG
+
+## Entry 4: 
+**Prompt(s):** "INSERT PROMPT"
+**Result:** INSERT RESULT
+**Verified by:** INSERT VERIFICATION
+**Went Wrong:** INSERT WRONG
+
+## Entry 5: 
+**Prompt(s):** "INSERT PROMPT"
+**Result:** INSERT RESULT
+**Verified by:** INSERT VERIFICATION
+**Went Wrong:** INSERT WRONG
+
+## Entry 6: 
+**Prompt(s):** "INSERT PROMPT"
+**Result:** INSERT RESULT
+**Verified by:** INSERT VERIFICATION
+**Went Wrong:** INSERT WRONG
