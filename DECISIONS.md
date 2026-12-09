@@ -46,38 +46,38 @@ a shotgun-firing mode, and one that clears all obstacles within the player's rad
 
 # Entries
 
-## Entry 1: 
-**Prompt(s):** "INSERT PROMPT"
-**Result:** INSERT RESULT
-**Verified by:** INSERT VERIFICATION
-**Went Wrong:** INSERT WRONG
+> ## Entry 1: 
+> **Prompt(s):** "INSERT PROMPT"
+> **Result:** INSERT RESULT
+> **Verified by:** INSERT VERIFICATION
+> **Went Wrong:** INSERT WRONG
 
-## Entry 2: 
-**Prompt(s):** "INSERT PROMPT"
-**Result:** INSERT RESULT
-**Verified by:** INSERT VERIFICATION
-**Went Wrong:** INSERT WRONG
+> ## Entry 2: 
+> **Prompt(s):** "INSERT PROMPT"
+> **Result:** INSERT RESULT
+> **Verified by:** INSERT VERIFICATION
+> **Went Wrong:** INSERT WRONG
 
-## Entry 3: 
-**Prompt(s):** "INSERT PROMPT"
-**Result:** INSERT RESULT
-**Verified by:** INSERT VERIFICATION
-**Went Wrong:** INSERT WRONG
+> ## Entry 3: 
+> **Prompt(s):** "INSERT PROMPT"
+> **Result:** INSERT RESULT
+> **Verified by:** INSERT VERIFICATION
+> **Went Wrong:** INSERT WRONG
 
-## Entry 4: 
-**Prompt(s):** "INSERT PROMPT"
-**Result:** INSERT RESULT
-**Verified by:** INSERT VERIFICATION
-**Went Wrong:** INSERT WRONG
+> ## Entry 4: 
+> **Prompt(s):** "INSERT PROMPT"
+> **Result:** INSERT RESULT
+> **Verified by:** INSERT VERIFICATION
+> **Went Wrong:** INSERT WRONG
 
-## Entry 5: 
-**Prompt(s):** "INSERT PROMPT"
-**Result:** INSERT RESULT
-**Verified by:** INSERT VERIFICATION
-**Went Wrong:** INSERT WRONG
+> ## Entry 5: 
+> **Prompt(s):** "INSERT PROMPT"
+> **Result:** INSERT RESULT
+> **Verified by:** INSERT VERIFICATION
+> **Went Wrong:** INSERT WRONG
 
-## Entry 6: 
-**Prompt(s):** "INSERT PROMPT"
-**Result:** INSERT RESULT
-**Verified by:** INSERT VERIFICATION
-**Went Wrong:** INSERT WRONG
+> ## Entry 6: 
+> **Prompt(s):** "INSERT PROMPT"
+> **Result:** INSERT RESULT
+> **Verified by:** INSERT VERIFICATION
+> **Went Wrong:** INSERT WRONG
