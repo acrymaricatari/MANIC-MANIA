@@ -28,6 +28,10 @@ class Enemy extends PixelSprite {
     // Common pellet config
     private static final double PELLET_SPEED = 7.0; // px per tick (much faster)
 
+    // Chance (0..1) that the boss drops a powerup at the start of an attack cycle.
+    // Kept modest so pickups are an occasional reward, not every phase.
+    private static final double POWERUP_DROP_CHANCE = 0.40;
+
     // Aimed-fan config
     private static final int FAN_PELLET_COUNT = 5;     // number of pellets per volley
     private static final double FAN_SPREAD_DEG = 60;   // total angular spread of the fan
@@ -66,15 +70,22 @@ class Enemy extends PixelSprite {
     // Margin (px) kept clear of the left/right walls when scattering spawn x.
     private static final int RAIN_SIDE_MARGIN = 8;
 
-    // Diagonal rain (level 3): two interleaved curtains of pellets that sweep from the
-    // top of the screen down at +45 and -45 degrees (screen angles), crossing into an
-    // X. Each wave drops one stream of each direction. The component speed (cos/sin of
-    // 45deg) is DIAGONAL_SPEED / sqrt(2), so the overall projectile speed matches
-    // DIAGONAL_SPEED.
+    // Diagonal rain (level 3): two interleaved curtains of pellets that fall from the
+    // top edge down-left and down-right, crossing into an X. Each wave drops one stream
+    // of each direction. The slant is measured from straight down (DIAG_SLANT_DEG) and
+    // kept shallow so the fall is dominated by vertical motion: this makes the pellets
+    // read like driving rain and ensures they reach the bottom of the (tall) screen
+    // before drifting off a side wall, so the attack ends naturally on bottom contact.
     private static final int DIAG_PER_WAVE = 4;          // pellets per stream per wave
     private static final int DIAG_WAVES = 16;            // waves per diagonal attack
     private static final double DIAG_STEP_MS = 180.0;    // time between waves
-    private static final double DIAG_SPEED = 7.5;        // total projectile speed
+    private static final double DIAG_SPEED_MIN = 5.0;    // slowest diagonal pellet
+    private static final double DIAG_SPEED_MAX = 9.0;    // fastest diagonal pellet
+    // Slant angle off vertical, in degrees (~18deg keeps horizontal drift well inside
+    // the screen width over a full top-to-bottom fall on the tall play field). Because
+    // horizontal drift only depends on this angle (drift = frameH * tan(slant)), every
+    // pellet still reaches the bottom before a side wall regardless of its random speed.
+    private static final double DIAG_SLANT_DEG = 18.0;
 
     // Length (ms) of the pause between attack cycles. The pause itself is
     // triggered externally by GamePanel once a hostile pellet has rested on the
@@ -175,17 +186,34 @@ class Enemy extends PixelSprite {
             SpriteSpawner spawner, String name, int maxHealth, boolean rainEnabled,
             double difficulty, boolean startWithRain) {
         this(filename, x, y, scale, player, spawner, name, maxHealth, rainEnabled,
-                difficulty, startWithRain, false);
+                difficulty, startWithRain, false, -1, 0.0);
     }
 
-    // Full constructor. Beyond identity/toughness/move-set it also takes a difficulty
-    // scalar (>= 1.0) that hardens the fan and spiral attacks, a startWithRain flag
-    // that makes a rain-enabled boss open with the rain attack instead of the fan, and
-    // a diagonalEnabled flag that adds the crossed diagonal-rain attack (level 3).
+    // Constructor without the explicit starting-pattern / spiral-difficulty overrides.
     public Enemy(String filename, int x, int y, int scale, Sprite player,
             SpriteSpawner spawner, String name, int maxHealth, boolean rainEnabled,
             double difficulty, boolean startWithRain, boolean diagonalEnabled) {
+        this(filename, x, y, scale, player, spawner, name, maxHealth, rainEnabled,
+                difficulty, startWithRain, diagonalEnabled, -1, 0.0);
+    }
+
+    // Full constructor. Beyond identity/toughness/move-set it takes a difficulty scalar
+    // (>= 1.0) that hardens the fan (and, unless overridden below, the spiral) attacks,
+    // a startWithRain flag (open on the rain attack), a diagonalEnabled flag (adds the
+    // crossed diagonal-rain attack), an explicit startPattern (which pattern index to
+    // open on; -1 = derive from startWithRain) and a spiralDifficulty override (lets a
+    // boss reuse another level's spiral tuning while keeping a harder fan; 0 = same as
+    // the general difficulty).
+    public Enemy(String filename, int x, int y, int scale, Sprite player,
+            SpriteSpawner spawner, String name, int maxHealth, boolean rainEnabled,
+            double difficulty, boolean startWithRain, boolean diagonalEnabled,
+            int startPattern, double spiralDifficulty) {
         super(filename, x, y, false, scale);
+        // The constructor above loaded the boss's IDLE image. Record it as the frame
+        // shown during attack pauses, then load the three numbered attack frames
+        // (prefix + "1.png" .. "3.png") that cycle while attacking.
+        markIdleFrame();
+        setAnimationFrames(loadFrames(idlePrefix(filename), ".png", 3));
         // Slow movement: a few pixels per tick, more horizontal than vertical.
         this.vx = 1.5;
         this.vy = 0.6;
@@ -199,15 +227,22 @@ class Enemy extends PixelSprite {
         this.diagonalEnabled = diagonalEnabled;
         // Clamp difficulty to at least 1.0 so later scalars only ever increase density.
         double d = Math.max(1.0, difficulty);
+        // Spiral may use its own difficulty override (so a boss can reuse another level's
+        // spiral tuning while keeping a harder fan); fall back to the general difficulty.
+        double sp = (spiralDifficulty > 0.0) ? Math.max(1.0, spiralDifficulty) : d;
         // Fan: more pellets per volley and a shorter gap between volleys.
         this.effFanPellets = FAN_PELLET_COUNT + (int) Math.round((d - 1.0) * 3.0);
         this.effFanInterval = Math.max(120.0, FAN_SHOT_INTERVAL_MS / d);
-        // Spiral: more arms (denser ring) and faster emission steps.
-        this.effSpiralArms = SPIRAL_ARMS + (int) Math.round((d - 1.0) * 2.0);
+        // Spiral: more arms (denser ring) and faster emission steps (scaled by sp).
+        this.effSpiralArms = SPIRAL_ARMS + (int) Math.round((sp - 1.0) * 2.0);
         this.effSpiralSteps = SPIRAL_PELLETS;
-        this.effSpiralStepMs = Math.max(30.0, SPIRAL_STEP_MS / d);
-        // A rain-enabled boss may start on the rain attack (pattern index 2).
-        if (startWithRain && rainEnabled) {
+        this.effSpiralStepMs = Math.max(30.0, SPIRAL_STEP_MS / sp);
+        // Decide the opening attack. An explicit startPattern wins when valid; otherwise
+        // fall back to opening on rain (index 2) for a rain-enabled boss flagged to.
+        int cycleLen = diagonalEnabled ? 4 : (rainEnabled ? 3 : 2);
+        if (startPattern >= 0 && startPattern < cycleLen) {
+            this.patternIdx = startPattern;
+        } else if (startWithRain && rainEnabled) {
             this.patternIdx = 2;
         }
     }
@@ -250,6 +285,7 @@ class Enemy extends PixelSprite {
         attacking = false;
         pausing = true;
         pauseTimer = 0.0;
+        setIdleMode(true);
         // Stop any in-progress emissions so nothing fires during the pause.
         spiralActive = false;
         fanActive = false;
@@ -331,7 +367,30 @@ class Enemy extends PixelSprite {
     // Begin a new attack: pick a pattern and fire once.
     private void startAttack() {
         attacking = true;
+        setIdleMode(false);
         chooseAttack();
+        // On a small fraction of attack cycles the boss drops a powerup; it falls
+        // straight down from the boss, travelling with the attack like a pellet.
+        // The kind is picked at random (damage boost or shotgun). Gated by
+        // POWERUP_DROP_CHANCE so it's an occasional reward, not every phase.
+        if (spawner != null && rng.nextDouble() < POWERUP_DROP_CHANCE) {
+            PowerUp.Kind[] kinds = {PowerUp.Kind.DAMAGE, PowerUp.Kind.SHOTGUN, PowerUp.Kind.CLEANSE};
+            PowerUp.Kind kind = kinds[rng.nextInt(kinds.length)];
+            spawner.spawn(new PowerUp(getCenterX(), getCenterY(),
+                    0.0, PowerUp.SPEED, kind));
+        }
+    }
+
+    // Derive the numbered-frame prefix from the IDLE filename: "sprites/fooIDLE.png"
+    // -> "sprites/foo". The attack frames are then prefix + "1.png" .. prefix + "3.png".
+    private static String idlePrefix(String filename) {
+        int slash = Math.max(filename.lastIndexOf('/'), filename.lastIndexOf('\\'));
+        String dir = slash >= 0 ? filename.substring(0, slash + 1) : "";
+        String base = slash >= 0 ? filename.substring(slash + 1) : filename;
+        if (base.endsWith("IDLE.png")) {
+            base = base.substring(0, base.length() - "IDLE.png".length());
+        }
+        return dir + base;
     }
 
     // Cycle through the boss's enabled attack patterns, one per attack cycle.
@@ -536,27 +595,40 @@ class Enemy extends PixelSprite {
     }
 
     // Drop a single wave of the diagonal attack. Two streams are emitted together: one
-    // traveling down-and-to-the-right (+vx, +vy) and one down-and-to-the-left (-vx, +vy),
-    // each at 45 degrees so the velocity components are DIAG_SPEED / sqrt(2). Spawn x is
-    // randomized across the width and slightly jittered between the two streams so the
-    // crossed curtains read as rain rather than two thin solid lines.
+    // traveling down-and-to-the-right (+vx, +vy) and one down-and-to-the-left (-vx, +vy).
+    // The slant is DIAG_SLANT_DEG off straight down, so the velocity is mostly vertical
+    // (vy = speed*cos, vx = +/-speed*sin): the pellets fall like driving rain and reach
+    // the bottom instead of skittering off a side wall. Each stream spawns across the
+    // FULL width (not just one half) so both curtains blanket every column of the field.
+    // Spawning a stream into only half the field left a triangular "void" outside the
+    // arms of the X that a player could camp in; full-width spawns remove that safe
+    // pocket, forcing the player to keep moving through the crossing streams.
     private void dropDiagonalWave() {
         if (spawner == null || frameW <= 0) {
             return;
         }
-        // Component of a DIAG_SPEED projectile along each axis at 45 degrees.
-        double comp = DIAG_SPEED * 0.7071067811865476; // cos/sin(45deg)
+        // Pre-compute the slant direction once; each pellet then scales it by its own
+        // random total speed (see loop). Because vx/vy = tan(slant) is constant, faster
+        // pellets simply fall faster while drifting at the same angle, so every pellet
+        // still reaches the bottom before a side wall regardless of speed.
+        double slant = Math.toRadians(DIAG_SLANT_DEG);
+        double cosS = Math.cos(slant);
+        double sinS = Math.sin(slant);
         int span = frameW - (RAIN_SIDE_MARGIN * 2);
         if (span < 1) {
             span = 1;
         }
         for (int i = 0; i < DIAG_PER_WAVE; i++) {
-            // Down-right stream (+45 deg from vertical): starts on the left-ish region.
+            // Down-right stream: spawn across the full width so every column is covered.
+            double speedR = DIAG_SPEED_MIN
+                    + rng.nextDouble() * (DIAG_SPEED_MAX - DIAG_SPEED_MIN);
             double colXr = RAIN_SIDE_MARGIN + rng.nextDouble() * span;
-            spawner.spawn(new Pellet((int) colXr, 0, comp, comp, true));
-            // Down-left stream (-45 deg from vertical): starts on the right-ish region.
+            spawner.spawn(new Pellet((int) colXr, 0, speedR * sinS, speedR * cosS, true));
+            // Down-left stream: also full width, the mirrored curtain crossing the other.
+            double speedL = DIAG_SPEED_MIN
+                    + rng.nextDouble() * (DIAG_SPEED_MAX - DIAG_SPEED_MIN);
             double colXl = RAIN_SIDE_MARGIN + rng.nextDouble() * span;
-            spawner.spawn(new Pellet((int) colXl, 0, -comp, comp, true));
+            spawner.spawn(new Pellet((int) colXl, 0, -speedL * sinS, speedL * cosS, true));
         }
     }
 }

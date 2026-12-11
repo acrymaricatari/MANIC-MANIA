@@ -30,6 +30,17 @@ class PixelSprite implements Sprite {
     protected int displayH = 0;
     // Image to be rendered
     private BufferedImage image;
+    // Optional multi-frame animation: `animFrames` are cycled during the active
+    // (attack) phase; `idleImage` is the single frame shown during pauses. When
+    // `idleMode` is true and an idle frame is set, the idle image is drawn;
+    // otherwise the attack frames cycle on a fixed cadence.
+    private BufferedImage[] animFrames;
+    private BufferedImage idleImage;
+    private boolean idleMode = false;
+    private int frameIdx = 0;
+    private long lastAnimMs = 0;
+    private double animTimerMs = 0.0;
+    private static final double FRAME_INTERVAL_MS = 200.0;
     // Whether to render the hitbox circle (true only for the player)
     private final boolean showHitbox;
     // Size multiplier applied to the base display size (1 = normal, 3 = three times bigger)
@@ -118,9 +129,29 @@ class PixelSprite implements Sprite {
             anchored = true;
         }
 
+        // Pick the frame to render: the static idle image while paused, otherwise
+        // advance and draw the current attack-animation frame.
+        BufferedImage img = image;
+        if (animFrames != null && animFrames.length > 0) {
+            if (idleMode && idleImage != null) {
+                img = idleImage;
+            } else {
+                long now = System.currentTimeMillis();
+                if (lastAnimMs != 0) {
+                    animTimerMs += (now - lastAnimMs);
+                    while (animTimerMs >= FRAME_INTERVAL_MS) {
+                        animTimerMs -= FRAME_INTERVAL_MS;
+                        frameIdx = (frameIdx + 1) % animFrames.length;
+                    }
+                }
+                lastAnimMs = now;
+                img = animFrames[frameIdx];
+            }
+        }
+
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
                 RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-        g.drawImage(image, px, py, this.displayW, this.displayH, null);
+        g.drawImage(img, px, py, this.displayW, this.displayH, null);
 
         // Draw a tiny circular hitbox in the middle of the sprite (red fill, white outline)
         // Only shown for sprites created with showHitbox = true (the player)
@@ -183,6 +214,39 @@ class PixelSprite implements Sprite {
     // Number of pixels the sprite moves per key press
     public static int getSpeed() {
         return SPEED;
+    }
+
+    // Set the attack-animation frames to cycle through (ignored when paused).
+    public void setAnimationFrames(BufferedImage[] frames) {
+        this.animFrames = frames;
+        this.frameIdx = 0;
+        this.animTimerMs = 0.0;
+        this.lastAnimMs = 0;
+    }
+
+    // Record the currently loaded image (the idle frame) so it can be shown while
+    // the sprite is paused. Call after the idle image has been loaded.
+    public void markIdleFrame() {
+        this.idleImage = this.image;
+    }
+
+    // Toggle between the animated attack phase (false) and the static idle phase (true).
+    public void setIdleMode(boolean idle) {
+        this.idleMode = idle;
+    }
+
+    // Load a run of numbered frame files: prefix + "1" + ext ... prefix + count + ext.
+    // Any file that fails to load yields a null entry (the caller should check).
+    public static BufferedImage[] loadFrames(String prefix, String ext, int count) {
+        BufferedImage[] out = new BufferedImage[count];
+        for (int j = 1; j <= count; j++) {
+            try {
+                out[j - 1] = ImageIO.read(new File(prefix + j + ext));
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+        }
+        return out;
     }
 
     // Displayed width/height (in pixels) of the sprite after scaling, used for

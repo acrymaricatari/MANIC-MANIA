@@ -20,12 +20,24 @@ class Pellet implements Sprite {
     // not allocate a new BasicStroke every frame (a major source of lag).
     private static final BasicStroke OUTLINE = new BasicStroke(2f);
 
-    // Player shot colors: a vivid "battery blue" fill with a darker blue outline.
-    private static final Color BATTERY_BLUE = new Color(0, 127, 255);
-    private static final Color BATTERY_BLUE_EDGE = new Color(0, 70, 160);
+    // Player shot colors: a light-lavender fill with a darker purple outline by
+    // default; a vivid magenta pair while the damage-multiplier powerup is active.
+    private static final Color PLAYER_SHOT_FILL = new Color(0xe1, 0xc9, 0xf5);
+    private static final Color PLAYER_SHOT_EDGE = new Color(0x9a, 0x6f, 0xc9);
+    private static final Color PLAYER_SHOT_FILL_BOOST = new Color(0xed, 0x69, 0xff);
+    private static final Color PLAYER_SHOT_EDGE_BOOST = new Color(0xa5, 0x00, 0xc9);
     // Vertical stretch (half-height multiplier) making player shots elongated
     // ellipses that read as fast upward-traveling bolts.
     private static final int PLAYER_SHOT_STRETCH = 3;
+    // Visual radius of a player shot (smaller than the shared hitbox radius).
+    private static final int PLAYER_SHOT_RADIUS = 4;
+    // While true, player shots render in the damage-boost (magenta) color. Set each
+    // tick by GamePanel so the pellet color reflects the active boost.
+    private static boolean damageBoostActive = false;
+
+    public static void setDamageBoostActive(boolean active) {
+        damageBoostActive = active;
+    }
 
     // Center position of the pellet in screen coordinates
     private double x;
@@ -58,10 +70,9 @@ class Pellet implements Sprite {
     public void markGrazed() {
         grazed = true;
     }
-    // True once a projectile has reached an exit edge (bottom or a side wall). The
+    // True once a downward-moving projectile has touched the bottom edge. The
     // pellet keeps moving (does not stop); this only records the first touch so
-    // the game loop can time the 3-second end-of-cycle pause that follows it.
-    // (The name predates diagonal rain, which exits through the sides.)
+    // the game loop can time the 3-second pause that follows it.
     private boolean reachedBottom = false;
 
     /*
@@ -106,12 +117,13 @@ class Pellet implements Sprite {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
 
-            int halfH = radius * PLAYER_SHOT_STRETCH;
-            g.setColor(BATTERY_BLUE);
-            g.fillOval(px - radius, py - halfH, radius * 2, halfH * 2);
-            g.setColor(BATTERY_BLUE_EDGE);
+            int pr = PLAYER_SHOT_RADIUS;
+            int halfH = pr * PLAYER_SHOT_STRETCH;
+            g.setColor(damageBoostActive ? PLAYER_SHOT_FILL_BOOST : PLAYER_SHOT_FILL);
+            g.fillOval(px - pr, py - halfH, pr * 2, halfH * 2);
+            g.setColor(damageBoostActive ? PLAYER_SHOT_EDGE_BOOST : PLAYER_SHOT_EDGE);
             g.setStroke(OUTLINE);
-            g.drawOval(px - radius, py - halfH, radius * 2, halfH * 2);
+            g.drawOval(px - pr, py - halfH, pr * 2, halfH * 2);
             return;
         }
 
@@ -141,16 +153,11 @@ class Pellet implements Sprite {
 
         int radius = PixelSprite.HITBOX_RADIUS;
         if (frameW > 0 && frameH > 0) {
-            // Note the first moment a pellet reaches an exit edge so the game loop can
-            // start the end-of-cycle countdown. This covers the bottom edge (normal
-            // falling pellets) and the side edges (diagonal-rain pellets, which reach a
-            // wall before the bottom on a tall screen). The pellet does not stop.
+            // Note the first moment a downward-moving pellet reaches the bottom edge.
+            // The pellet does not stop; it keeps travelling past the bottom. The attack
+            // cycle only ends once pellets actually touch the bottom (never on a side
+            // exit), so the diagonal rain must fall steeply enough to reach it.
             if (vy > 0 && this.y + radius >= frameH) {
-                this.reachedBottom = true;
-            }
-            if (vx > 0 && this.x + radius >= frameW) {
-                this.reachedBottom = true;
-            } else if (vx < 0 && this.x - radius <= 0) {
                 this.reachedBottom = true;
             }
             if (this.x < -radius || this.x > frameW + radius

@@ -37,11 +37,11 @@ public class Main {
             // advances to the next level.
             panel.definePlayer("sprites/player1.png", 50, 50, true, 1, true);
             panel.addLevel("sprites/spiralmaidenIDLE.png", 250, 40, 2,
-                    "Spiral Maiden", 100, false, 1.0, false);
+                    "Spiral Maiden", 500, false, 1.0, false);
             panel.addLevel("sprites/emeraldqueenIDLE.png", 250, 40, 2,
-                    "Emerald Queen", 150, true, 1.5, true);
+                    "Emerald Queen", 550, true, 1.5, true);
             panel.addLevel("sprites/stormweeperIDLE.png", 250, 40, 2,
-                    "Storm Sweeper", 200, true, 2.0, false, true);
+                    "Storm Sweeper", 600, true, 2.0, false, true, 3, 1.5);
             panel.buildWorld();
 
             // Set up the frame parameters and make visible

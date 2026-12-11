@@ -52,8 +52,16 @@ class GamePanel extends JPanel {
     private static final double PLAYER_SHOT_SPEED = 24.0;     // px per tick (upward)
     private static final double PLAYER_FIRE_INTERVAL_MS = 380.0; // time between bursts
     private static final double PLAYER_SHOT_SPREAD = 7.0;     // half-gap between barrels
+    // Shotgun mode: the two extra diagonal barrels are angled this many degrees off
+    // straight up (one to the left, one to the right).
+    private static final double SHOTGUN_ANGLE_DEG = 28.0;
     // Accumulator (ms) driving the rapid repeat-fire.
     private double playerFireTimerMs = 0.0;
+    // While true, firePlayerWeapon() also emits the two diagonal shotgun pellets.
+    // Granted by the SHOTGUN powerup for POWERUP_DURATION_MS, then expires.
+    private boolean shotgunActive = false;
+    // Remaining time (ms) on the active shotgun mode; 0 = not active.
+    private double shotgunTimerMs = 0.0;
 
     // Time after a hostile pellet first touches the bottom edge before the field
     // is cleared and enemies enter their pause phase between attack cycles.
@@ -70,6 +78,13 @@ class GamePanel extends JPanel {
     private static final String WAVE_TEXT = "NEXT WAVE INCOMING!";
     private double wavePulseMs = 0.0;
 
+    // Red screen pulse shown whenever the player loses a life. Total pulse length,
+    // the remaining time of the active pulse, and the lives remaining at the moment
+    // of the most recent hit (used for the "X LIVES REMAINING" banner).
+    private static final double DAMAGE_PULSE_MS = 800.0;
+    private double damagePulseMs = 0.0;
+    private int damageLivesRemaining = 0;
+
     // Score. Awarded for successful player shots that hit an enemy (hit), and for
     // "grazing": letting a hostile pellet pass very close to the player without being
     // hit. Each graze is counted once per pellet (see Pellet.hasGrazed).
@@ -81,6 +96,20 @@ class GamePanel extends JPanel {
     // of the player, but outside the hit radius, is a graze.
     private static final int GRAZE_MARGIN = 14;
 
+    // Proximity damage: the closer the player is to the enemy, the more damage each
+    // hit deals. Enemy.HIT_DAMAGE is the MAX (player right on top of the enemy); far
+    // away, damage scales linearly down to PROX_DMG_MIN. PROX_DMG_CLOSE is the
+    // distance at which you reach max damage, and PROX_DMG_FAR the distance at which
+    // you're at minimum.
+    private static final double PROX_DMG_CLOSE = 150.0;
+    private static final double PROX_DMG_FAR = 600.0;
+    private static final int PROX_DMG_MIN = 1;
+
+    // Title screen. Shown on launch before any gameplay: the world is frozen
+    // behind a dim overlay with the game title and description. Pressing Enter
+    // starts (or restarts) the run. Defaults to true so the game boots into it.
+    private boolean title = true;
+    private static final String GAME_TITLE = "MANIC MANIA";
     // Game-over state. When the player runs out of lives the world freezes and a
     // "GAME OVER" overlay is shown until the player presses Enter to restart.
     private boolean gameOver = false;
@@ -108,6 +137,22 @@ class GamePanel extends JPanel {
     // The sequence of levels, each describing one boss encounter.
     private final ArrayList<Level> levels = new ArrayList<>();
 
+    // Damage-multiplier powerup. The boss emits one at the start of each attack
+    // cycle; it falls down the screen with the pellets and, when collected, raises
+    // the player's per-hit damage for a fixed duration, after which the multiplier
+    // expires back to 1.0. Damage dealt is Enemy.HIT_DAMAGE * damageMultiplier.
+    // damageMultiplier is a stack of 1.5x boosts.
+    // How long (ms) a collected damage boost lasts before expiring.
+    private static final double POWERUP_DURATION_MS = 10000.0;
+    private double damageMultiplier = 1.0;
+    // Remaining time (ms) on the active damage boost; 0 = no boost in effect.
+    private double powerupTimerMs = 0.0;
+    // A single shared duration (ms) for time-limited powerup effects (damage boost,
+    // shotgun mode). Collecting a pickup starts (or refreshes) its countdown.
+    // Radius (px) around the player within which the CLEANSE powerup instantly
+    // removes hostile pellets on pickup.
+    private static final double CLEANSE_RADIUS = 240.0;
+
     // A single level's boss encounter definition. The player sprite is shared across
     // all levels; each level varies the enemy's image, position, size, name, and
     // maximum health so difficulty ramps and the "next level" feels distinct.
@@ -122,10 +167,16 @@ class GamePanel extends JPanel {
         final double difficulty;
         final boolean startWithRain;
         final boolean diagonalEnabled;
+        // Which attack the boss opens on (-1 = derive from startWithRain). 3 = diagonal.
+        final int startPattern;
+        // Spiral-specific difficulty override (0 = same as difficulty); lets a boss reuse
+        // another level's spiral while keeping a harder fan.
+        final double spiralDifficulty;
 
         Level(String enemyFile, int enemyX, int enemyY, int enemyScale,
                 String name, int maxHealth, boolean rainEnabled,
-                double difficulty, boolean startWithRain, boolean diagonalEnabled) {
+                double difficulty, boolean startWithRain, boolean diagonalEnabled,
+                int startPattern, double spiralDifficulty) {
             this.enemyFile = enemyFile;
             this.enemyX = enemyX;
             this.enemyY = enemyY;
@@ -136,6 +187,8 @@ class GamePanel extends JPanel {
             this.difficulty = difficulty;
             this.startWithRain = startWithRain;
             this.diagonalEnabled = diagonalEnabled;
+            this.startPattern = startPattern;
+            this.spiralDifficulty = spiralDifficulty;
         }
     }
 
@@ -172,6 +225,15 @@ class GamePanel extends JPanel {
             }
         });
 
+        // Pressing N skips ahead to the next level.
+        pressed.put(KeyStroke.getKeyStroke(KeyEvent.VK_N, 0, false), "skip-level");
+        actions.put("skip-level", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                skipToNextLevel();
+            }
+        });
+
         // Run the game loop at a higher, smoother frame rate (~60fps).
         // Movement is scaled by elapsed time so speeds match the original 64ms feel.
         gameTimer = new Timer(TICK_MS, e -> {
@@ -185,9 +247,17 @@ class GamePanel extends JPanel {
                 dt = 4.0;
             }
 
-            // While the game is over, completed, or won, freeze all simulation and
-            // just repaint the overlay (so it stays visible without a second loop).
-            if (gameOver || levelComplete || victory) {
+            // While the title screen, game over, level complete, or victory
+            // overlay is showing, freeze all simulation and just repaint (so it
+            // stays visible without a second loop).
+            if (title || gameOver || levelComplete || victory) {
+                // Let the "life lost" red pulse fade out behind the overlay.
+                if (damagePulseMs > 0) {
+                    damagePulseMs -= dtMs;
+                    if (damagePulseMs < 0) {
+                        damagePulseMs = 0;
+                    }
+                }
                 repaint();
                 return;
             }
@@ -209,6 +279,27 @@ class GamePanel extends JPanel {
             }
             checkCollisions();
             checkPlayerShotHits();
+            checkPowerupPickup();
+            // Reflect the active damage boost in the player-shot color.
+            Pellet.setDamageBoostActive(damageMultiplier > 1.0);
+            // Tick down the active damage-boost timer; when it hits zero the
+            // multiplier expires back to normal.
+            if (powerupTimerMs > 0) {
+                powerupTimerMs -= dtMs;
+                if (powerupTimerMs <= 0) {
+                    powerupTimerMs = 0;
+                    damageMultiplier = 1.0;
+                }
+            }
+            // Tick down the active shotgun-mode timer; when it hits zero the extra
+            // diagonal barrels stop firing.
+            if (shotgunTimerMs > 0) {
+                shotgunTimerMs -= dtMs;
+                if (shotgunTimerMs <= 0) {
+                    shotgunTimerMs = 0;
+                    shotgunActive = false;
+                }
+            }
             // Track how long a pellet has been resting on the bottom edge and, after
             // 3 seconds, clear the field and start the enemies' pause phase.
             updatePauseTrigger(dtMs);
@@ -217,6 +308,13 @@ class GamePanel extends JPanel {
                 wavePulseMs -= dtMs;
                 if (wavePulseMs < 0) {
                     wavePulseMs = 0;
+                }
+            }
+            // Tick down the active "life lost" red pulse so it fades out.
+            if (damagePulseMs > 0) {
+                damagePulseMs -= dtMs;
+                if (damagePulseMs < 0) {
+                    damagePulseMs = 0;
                 }
             }
             // Promote any sprites spawned during the tick into the active list
@@ -257,7 +355,7 @@ class GamePanel extends JPanel {
             String name, int maxHealth, boolean rainEnabled,
             double difficulty, boolean startWithRain) {
         levels.add(new Level(enemyFile, x, y, scale, name, maxHealth, rainEnabled,
-                difficulty, startWithRain, false));
+                difficulty, startWithRain, false, -1, 0.0));
     }
 
     // Append a boss encounter with the diagonal-rain attack enabled (level 3).
@@ -265,7 +363,19 @@ class GamePanel extends JPanel {
             String name, int maxHealth, boolean rainEnabled,
             double difficulty, boolean startWithRain, boolean diagonalEnabled) {
         levels.add(new Level(enemyFile, x, y, scale, name, maxHealth, rainEnabled,
-                difficulty, startWithRain, diagonalEnabled));
+                difficulty, startWithRain, diagonalEnabled, -1, 0.0));
+    }
+
+    // Append a boss encounter with full control, including which attack the boss opens
+    // on (startPattern; -1 = derive) and a spiral-specific difficulty override
+    // (spiralDifficulty; 0 = same as difficulty).
+    public void addLevel(String enemyFile, int x, int y, int scale,
+            String name, int maxHealth, boolean rainEnabled,
+            double difficulty, boolean startWithRain, boolean diagonalEnabled,
+            int startPattern, double spiralDifficulty) {
+        levels.add(new Level(enemyFile, x, y, scale, name, maxHealth, rainEnabled,
+                difficulty, startWithRain, diagonalEnabled, startPattern,
+                spiralDifficulty));
     }
 
     // Build (or rebuild) the world at level 0. Resets lives and score too. Called
@@ -274,6 +384,10 @@ class GamePanel extends JPanel {
         level = 0;
         score = 0;
         lives = STARTING_LIVES;
+        damageMultiplier = 1.0;
+        powerupTimerMs = 0.0;
+        shotgunActive = false;
+        shotgunTimerMs = 0.0;
         buildLevel();
     }
 
@@ -285,6 +399,7 @@ class GamePanel extends JPanel {
             return;
         }
         Level lv = levels.get(level);
+        setBackground(levelBgColor());
         sprites.clear();
         pendingAdd.clear();
         invulnTimerMs = 0;
@@ -293,23 +408,40 @@ class GamePanel extends JPanel {
         pauseArmed = false;
         bottomDwellMs = 0.0;
         wavePulseMs = 0.0;
+        damagePulseMs = 0.0;
+        damageLivesRemaining = 0;
+        damageMultiplier = 1.0;
+        powerupTimerMs = 0.0;
+        shotgunActive = false;
+        shotgunTimerMs = 0.0;
         gameOver = false;
         levelComplete = false;
         victory = false;
         keysDown.clear();
 
-        player = new PixelSprite(playerFile, playerStartX, playerStartY,
+        PixelSprite ps = new PixelSprite(playerFile, playerStartX, playerStartY,
                 playerShowHitbox, playerScale, playerAnchor);
+        // Give the player a 2-frame idle cycle (sprites/player1.png, player2.png).
+        ps.setAnimationFrames(PixelSprite.loadFrames("sprites/player", ".png", 2));
+        player = ps;
         sprites.add(player);
         sprites.add(new Enemy(lv.enemyFile, lv.enemyX, lv.enemyY, lv.enemyScale,
                 player, this::spawn, lv.name, lv.maxHealth, lv.rainEnabled,
-                lv.difficulty, lv.startWithRain, lv.diagonalEnabled));
+                lv.difficulty, lv.startWithRain, lv.diagonalEnabled, lv.startPattern,
+                lv.spiralDifficulty));
     }
 
     // Handle Enter being pressed: restart from the beginning if the player lost,
     // or advance to the next level if the current boss has been defeated. Score and
     // lives carry over between levels; both reset only on a fresh game-over restart.
     private void restart() {
+        if (title) {
+            // Enter on the title screen begins a fresh run.
+            title = false;
+            buildWorld();
+            repaint();
+            return;
+        }
         if (gameOver || victory) {
             // Both the loss and win end screens restart a brand-new run at level 1.
             buildWorld();
@@ -317,6 +449,26 @@ class GamePanel extends JPanel {
         } else if (levelComplete) {
             // Reward surviving each boss: grant one extra life before advancing.
             lives++;
+            level = (level + 1) % Math.max(1, levels.size());
+            buildLevel();
+            repaint();
+        }
+    }
+
+    // Skip ahead to the next level (N key). Advances exactly like beating the
+    // current boss, but without the bonus-life reward. On the final level,
+    // skipping triggers the victory screen (matching the normal win flow)
+    // rather than wrapping back to the start. Does nothing on the game-over
+    // / victory screens.
+    private void skipToNextLevel() {
+        if (title || gameOver || victory) {
+            return;
+        }
+        if (level >= levels.size() - 1) {
+            // Skipping off the last level is equivalent to finishing the game.
+            victory = true;
+            repaint();
+        } else {
             level = (level + 1) % Math.max(1, levels.size());
             buildLevel();
             repaint();
@@ -465,6 +617,9 @@ class GamePanel extends JPanel {
                 lives--;
                 p.markDead();
                 invulnBlinkMs = 0;
+                // Fire the red "life lost" pulse with the updated lives count.
+                damagePulseMs = DAMAGE_PULSE_MS;
+                damageLivesRemaining = lives;
                 if (lives <= 0) {
                     // Out of lives: freeze the world and show the game-over overlay.
                     gameOver = true;
@@ -504,10 +659,70 @@ class GamePanel extends JPanel {
                 double top = en.getY() - pelletR;
                 double bottom = en.getY() + en.getDisplayH() + pelletR;
                 if (cx >= left && cx <= right && cy >= top && cy <= bottom) {
-                    en.takeDamage(Enemy.HIT_DAMAGE);
+                    en.takeDamage(proximityDamage(en));
                     score += HIT_SCORE;
                     p.markDead();
                     break;
+                }
+            }
+        }
+    }
+
+    // Collect any powerups the player has touched. Picking up a damage-multiplier
+    // powerup raises damageMultiplier for POWERUP_DURATION_MS.
+    private void checkPowerupPickup() {
+        if (player == null) {
+            return;
+        }
+        double pcx = player.getCenterX();
+        double pcy = player.getCenterY();
+        int radius = PowerUp.RADIUS + PixelSprite.HITBOX_RADIUS;
+        int radiusSq = radius * radius;
+        for (Sprite s : sprites) {
+            if (!(s instanceof PowerUp) || s.isDead()) {
+                continue;
+            }
+            PowerUp pu = (PowerUp) s;
+            double dx = pu.getCenterX() - pcx;
+            double dy = pu.getCenterY() - pcy;
+            if (dx * dx + dy * dy <= radiusSq) {
+                switch (pu.getKind()) {
+                    case SHOTGUN:
+                        // Shotgun mode: fire two extra diagonal pellets for a while.
+                        shotgunActive = true;
+                        shotgunTimerMs = POWERUP_DURATION_MS;
+                        break;
+                    case CLEANSE:
+                        // Cleanse: instantly clear hostile pellets near the player.
+                        cleansePellets(pcx, pcy);
+                        break;
+                    case DAMAGE:
+                    default:
+                        // Damage boost: raise per-hit damage for a while.
+                        damageMultiplier = Math.max(1.0,
+                                damageMultiplier * PowerUp.DAMAGE_MULTIPLIER);
+                        powerupTimerMs = POWERUP_DURATION_MS;
+                        break;
+                }
+                pu.markDead();
+            }
+        }
+    }
+
+    // Instantly remove hostile pellets within CLEANSE_RADIUS of the player,
+    // clearing obstacles around the player on CLEANSE powerup pickup.
+    private void cleansePellets(double pcx, double pcy) {
+        double rSq = CLEANSE_RADIUS * CLEANSE_RADIUS;
+        for (Sprite s : sprites) {
+            if (s instanceof Pellet && !s.isDead()) {
+                Pellet p = (Pellet) s;
+                if (!p.isHostile()) {
+                    continue;
+                }
+                double dx = p.getCenterX() - pcx;
+                double dy = p.getCenterY() - pcy;
+                if (dx * dx + dy * dy <= rSq) {
+                    p.markDead();
                 }
             }
         }
@@ -561,12 +776,28 @@ class GamePanel extends JPanel {
                 0.0, -PLAYER_SHOT_SPEED, false));
         spawn(new Pellet((int) (cx + PLAYER_SHOT_SPREAD), (int) top,
                 0.0, -PLAYER_SHOT_SPEED, false));
+        // Shotgun mode: two extra barrels angled diagonally upward (left and right),
+        // giving a wider spread. Only active while the shotgun powerup is in effect.
+        if (shotgunActive) {
+            double a = Math.toRadians(SHOTGUN_ANGLE_DEG);
+            double diagVx = Math.sin(a) * PLAYER_SHOT_SPEED;
+            double diagVy = Math.cos(a) * PLAYER_SHOT_SPEED;
+            spawn(new Pellet((int) (cx - PLAYER_SHOT_SPREAD), (int) top,
+                    -diagVx, -diagVy, false));
+            spawn(new Pellet((int) (cx + PLAYER_SHOT_SPREAD), (int) top,
+                    diagVx, -diagVy, false));
+        }
     }
 
     // Method that loops through all sprites and draws them every time repaint is called by the timer
     protected void paintComponent(Graphics g) {
         // This super call is required!
         super.paintComponent(g);
+        // Title screen: draw only the overlay and stop.
+        if (title) {
+            drawTitleScreen((Graphics2D) g);
+            return;
+        }
         // Loop through sprites and call draw on each.
         for (Sprite s : sprites) {
             // While invulnerable, blink the player by skipping every other frame.
@@ -578,6 +809,7 @@ class GamePanel extends JPanel {
         drawEnemyHealthBars((Graphics2D) g);
         drawHud((Graphics2D) g);
         drawWavePulse((Graphics2D) g);
+        drawDamagePulse((Graphics2D) g);
         if (gameOver) {
             drawGameOver((Graphics2D) g);
         } else if (victory) {
@@ -585,6 +817,77 @@ class GamePanel extends JPanel {
         } else if (levelComplete) {
             drawLevelComplete((Graphics2D) g);
         }
+    }
+
+    // Draw the title screen: a dim overlay over the frozen world, the game title,
+    // a short description of what the game is, the controls, and a prompt to press
+    // Enter to start. Shown while title is true (before the first run).
+    private void drawTitleScreen(Graphics2D g) {
+        int w = getWidth();
+        int h = getHeight();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        Graphics2D g2 = (Graphics2D) g.create();
+        // Dim the world behind the overlay.
+        g2.setColor(new Color(0, 0, 0, 200));
+        g2.fillRect(0, 0, w, h);
+
+        // Horizontal margin the title is guaranteed to respect.
+        int margin = Math.max(24, w / 12);
+        int descSize = Math.max(14, w / 24);
+
+        // Title "MANIC MANIA" near the top third.
+        String title = GAME_TITLE;
+        // Start with a modest size, then clamp it down so the title fits within
+        // the panel minus the margin on each side.
+        int titleSize = Math.max(24, w / 9);
+        g2.setFont(new Font("SansSerif", Font.BOLD, titleSize));
+        FontMetrics tfm = g2.getFontMetrics();
+        int maxW = w - margin * 2;
+        while (titleSize > 10 && tfm.stringWidth(title) > maxW) {
+            titleSize--;
+            g2.setFont(new Font("SansSerif", Font.BOLD, titleSize));
+            tfm = g2.getFontMetrics();
+        }
+        int tyy = (int) (h * 0.22);
+        int txx = (w - tfm.stringWidth(title)) / 2;
+        g2.setColor(new Color(120, 0, 0));
+        g2.drawString(title, txx + 3, tyy + 3);
+        g2.setColor(new Color(255, 70, 70));
+        g2.drawString(title, txx, tyy);
+
+        // Description + controls, centered below the title.
+        g2.setFont(new Font("SansSerif", Font.BOLD, descSize));
+        FontMetrics dfm = g2.getFontMetrics();
+        String[] desc = {
+            "Blast through 3 boss gauntlets in this",
+            "bullet-hell survival challenge. Weave,",
+            "graze, and survive to claim victory!",
+            "",
+            "Move: Arrows / WASD",
+            "Fire: Automatic"
+        };
+        int dy = tyy + tfm.getAscent() + 30;
+        g2.setColor(Color.WHITE);
+        for (String line : desc) {
+            if (!line.isEmpty()) {
+                g2.drawString(line, (w - dfm.stringWidth(line)) / 2, dy);
+            }
+            dy += descSize + 10;
+        }
+
+        // Start prompt, pulsing in brightness at the bottom third.
+        String prompt = "Press Enter to Start";
+        int promptSize = Math.max(18, w / 14);
+        g2.setFont(new Font("SansSerif", Font.BOLD, promptSize));
+        FontMetrics pm = g2.getFontMetrics();
+        double pulse = (Math.sin(System.currentTimeMillis() / 400.0) + 1.0) / 2.0; // 0..1
+        int alpha = (int) Math.round(140 + 115 * pulse);
+        g2.setColor(new Color(180, 220, 255, alpha));
+        g2.drawString(prompt, (w - pm.stringWidth(prompt)) / 2, (int) (h * 0.78));
+
+        g2.dispose();
     }
 
     // Draw the YOU WIN overlay: a dark dim, a gold title, a completion message with
@@ -821,6 +1124,53 @@ class GamePanel extends JPanel {
         g2.dispose();
     }
 
+    // Draw the fading red screen pulse and "[X] LIVES REMAINING" banner shown when
+    // the player loses a life. Intensity follows a sine envelope over the pulse's
+    // lifetime so it fades in and back out.
+    private void drawDamagePulse(Graphics2D g) {
+        if (damagePulseMs <= 0) {
+            return;
+        }
+        int w = getWidth();
+        int h = getHeight();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        // progress: 0 at the start of the pulse, 1 at the end.
+        double progress = 1.0 - (damagePulseMs / DAMAGE_PULSE_MS);
+        double envelope = Math.sin(progress * Math.PI); // 0 -> 1 -> 0
+
+        Graphics2D g2 = (Graphics2D) g.create();
+
+        // Red screen flash.
+        int flashAlpha = (int) Math.round(envelope * 120.0);
+        g2.setColor(new Color(255, 0, 0, flashAlpha));
+        g2.fillRect(0, 0, w, h);
+
+        // Centered banner text, scaled with the panel.
+        String text = "";
+        if (damageLivesRemaining == 1) {
+            text = damageLivesRemaining + " LIFE REMAINING";
+        } else {
+            text = damageLivesRemaining + " LIVES REMAINING";
+        }
+        int fontSize = Math.max(18, w / 16);
+        Font font = new Font("SansSerif", Font.BOLD, fontSize);
+        g2.setFont(font);
+        FontMetrics fm = g2.getFontMetrics();
+        int tx = (w - fm.stringWidth(text)) / 2;
+        int ty = (h + fm.getAscent()) / 2;
+
+        int textAlpha = (int) Math.round(Math.min(1.0, envelope * 1.4) * 255.0);
+        // Soft dark shadow for readability over the flash.
+        g2.setColor(new Color(0, 0, 0, textAlpha / 3));
+        g2.drawString(text, tx + 2, ty + 2);
+        g2.setColor(new Color(255, 60, 60, textAlpha));
+        g2.drawString(text, tx, ty);
+
+        g2.dispose();
+    }
+
     // Draw the boss name and the remaining-lives counter and score in the top-left,
     // below the boss health bar.
     private void drawHud(Graphics2D g) {
@@ -829,8 +1179,155 @@ class GamePanel extends JPanel {
         g.drawString(enemyName(), 10, 50);
         g.setFont(new Font("SansSerif", Font.BOLD, 16));
         g.drawString("Lives: " + Math.max(0, lives), 10, 72);
-        g.drawString("Score: " + score, 10, 92);
-        g.drawString("Level: " + (level + 1) + "/" + levels.size(), 10, 112);
+        drawScore(g);
+        drawDamageBar(g);
+        drawPowerupTimer(g);
+    }
+
+    // Draw the score, right-aligned in the top-right corner.
+    private void drawScore(Graphics2D g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setColor(Color.WHITE);
+        g2.setFont(new Font("SansSerif", Font.BOLD, 16));
+        FontMetrics fm = g2.getFontMetrics();
+        String text = "Score: " + score;
+        g2.drawString(text, getWidth() - 10 - fm.stringWidth(text), 50);
+        g2.dispose();
+    }
+
+    // Draw the proximity-damage bar: shows how much damage the next hit will deal
+    // based on how close the player currently is to the enemy. The fill runs from
+    // green (min damage, far away) to red (max damage, right on top of the enemy).
+    // Positioned in the top-right, just below the score.
+    private void drawDamageBar(Graphics2D g) {
+        int max = (int) Math.round(Enemy.HIT_DAMAGE * damageMultiplier);
+        if (max <= 0) {
+            return;
+        }
+        int dmg = proximityDamage();
+        double frac = (double) dmg / max;
+
+        int barW = 120;
+        int barH = 12;
+        int barX = getWidth() - 10 - barW; // right-aligned
+        int barY = 60; // aligns the bar's vertical center with the lives counter (baseline y=72)
+
+        Graphics2D g2 = (Graphics2D) g.create();
+        // Label, right-aligned below the bar.
+        g2.setColor(Color.WHITE);
+        g2.setFont(new Font("SansSerif", Font.BOLD, 14));
+        FontMetrics fm = g2.getFontMetrics();
+        int textY = barY + barH + 14;
+        g2.drawString("DMG " + dmg, barX + barW - fm.stringWidth("DMG " + dmg), textY);
+        // Background track (empty portion).
+        g2.setColor(new Color(40, 40, 40));
+        g2.fillRect(barX, barY, barW, barH);
+        // Filled portion colored by current damage: green -> red.
+        int r = (int) Math.round(80 + 175 * frac);
+        int gr = (int) Math.round(200 - 160 * frac);
+        g2.setColor(new Color(r, gr, 40));
+        g2.fillRect(barX, barY, (int) Math.round(barW * frac), barH);
+        // Border.
+        g2.setColor(Color.WHITE);
+        g2.setStroke(new BasicStroke(1f));
+        g2.drawRect(barX, barY, barW, barH);
+        g2.dispose();
+    }
+
+    // While a timed powerup is active, show its countdown right-aligned just to
+    // the left of the damage bar. The damage boost is gold; the shotgun mode is
+    // battery blue. Both can be active at once and are shown on separate lines.
+    private void drawPowerupTimer(Graphics2D g) {
+        boolean damageUp = powerupTimerMs > 0;
+        boolean shotgunUp = shotgunTimerMs > 0;
+        if (!damageUp && !shotgunUp) {
+            return;
+        }
+        int barW = 120;
+        int barH = 12;
+        int barX = getWidth() - 10 - barW;
+        int barY = 60; // matches drawDamageBar's bar position
+
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setFont(new Font("SansSerif", Font.BOLD, 14));
+        FontMetrics fm = g2.getFontMetrics();
+        int ty = barY + (barH + fm.getAscent() - fm.getDescent()) / 2;
+
+        // Damage boost on the bar's row (gold); shotgun stacked just below it.
+        if (damageUp) {
+            long seconds = (long) Math.ceil(powerupTimerMs / 1000.0);
+            String text = PowerUp.DAMAGE_MULTIPLIER + "x " + seconds + "s";
+            g2.setColor(new Color(255, 200, 0));
+            int tx = barX - 8 - fm.stringWidth(text);
+            g2.drawString(text, tx, ty);
+        }
+        if (shotgunUp) {
+            long seconds = (long) Math.ceil(shotgunTimerMs / 1000.0);
+            String text = "SG " + seconds + "s";
+            g2.setColor(new Color(0, 127, 255));
+            int tx = barX - 8 - fm.stringWidth(text);
+            g2.drawString(text, tx, ty + 16);
+        }
+        g2.dispose();
+    }
+
+    // Background color for the current level. Each arena gets its own dark tint:
+    // teal (Spiral Maiden), green (Emerald Queen), purple (Storm Sweeper).
+    private Color levelBgColor() {
+        switch (level) {
+            case 0:
+                return new Color(0x0b, 0x1f, 0x2a); // dark teal
+            case 1:
+                return new Color(0x0b, 0x24, 0x12); // dark green
+            case 2:
+                return new Color(0x18, 0x0b, 0x24); // dark purple
+            default:
+                return Color.BLACK;
+        }
+    }
+
+    // 0..1 closeness fraction for a given enemy (1 = max damage, 0 = min damage).
+    // Derived from the player-to-enemy-center distance: at/below PROX_DMG_CLOSE it is
+    // 1; at/above PROX_DMG_FAR it is 0; linear in between.
+    private double proximityFraction(Enemy en) {
+        if (player == null) {
+            return 0.0;
+        }
+        double cx = player.getCenterX();
+        double cy = player.getCenterY();
+        double ex = en.getX() + en.getDisplayW() / 2.0;
+        double ey = en.getY() + en.getDisplayH() / 2.0;
+        double d = Math.hypot(cx - ex, cy - ey);
+        double t = (PROX_DMG_FAR - d) / (PROX_DMG_FAR - PROX_DMG_CLOSE);
+        return Math.max(0.0, Math.min(1.0, t));
+    }
+
+    // 0..1 closeness fraction against the first living enemy, or 0 if none. Used by
+    // the HUD damage bar (there is only ever one boss per level).
+    private double proximityFraction() {
+        for (Sprite s : sprites) {
+            if (s instanceof Enemy && !s.isDead()) {
+                return proximityFraction((Enemy) s);
+            }
+        }
+        return 0.0;
+    }
+
+    // Damage a single hit deals for a specific enemy, scaled by proximity and by
+    // the active damage multiplier (from collected powerups).
+    private int proximityDamage(Enemy en) {
+        double frac = proximityFraction(en);
+        int max = Enemy.HIT_DAMAGE;
+        double base = PROX_DMG_MIN + frac * (max - PROX_DMG_MIN);
+        return (int) Math.round(base * damageMultiplier);
+    }
+
+    // Damage a single hit deals against the first living enemy (for the HUD bar).
+    private int proximityDamage() {
+        double frac = proximityFraction();
+        int max = Enemy.HIT_DAMAGE;
+        double base = PROX_DMG_MIN + frac * (max - PROX_DMG_MIN);
+        return (int) Math.round(base * damageMultiplier);
     }
 
     // The name of the first living enemy in the world, or an empty string if none.

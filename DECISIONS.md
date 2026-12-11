@@ -31,7 +31,7 @@ a shotgun-firing mode, and one that clears all obstacles within the player's rad
 | 18 | Changing background color each level | eyes |
 | 19 | Twist, part 1: Damage multiplier powerup | test / run |
 | 20 | Twist, part 2: Shotgun-firing mode powerup | test / run |
-| 21 | Twist, part 2: Obstacle clearing powerup | test / run |
+| 21 | Twist, part 3: Obstacle clearing powerup | test / run |
 | 22 | Optimization for consistent performance (FPS drops) | eyes + run |
 
 # Requirement
@@ -71,14 +71,20 @@ a shotgun-firing mode, and one that clears all obstacles within the player's rad
 > **Verified by:** Through running the code, an X shaped grid with no gaps to squeeze through was generated, leaving no room for the player to move. At the second prompt, Zoo Code had correctly made random velocities for each pellet, but it started its descent in the middle of the screen, spawning in suddenly. With the final prompt, the pellets fell from the top correctly, and rained down naturally with random velocities for each pellet. <br>
 > **Went Wrong:** When it comes to describing motion, more specifications need to be made. Pellets "raining" down to an AI model may seem like a hurl of arrows being sent from a medieval army all at once, as opposed to natural rain that comes at different intervals and different speeds. <br>
 
-> ## Entry 5: 
-> **Prompt(s):** "INSERT PROMPT" <br>
+> ## Entry 15: Title screen
+> **Prompt(s):** "make a title screen with the title of the game and description", "the title is too big, make sure it has a margin" <br>
 > **Result:** INSERT RESULT <br>
 > **Verified by:** INSERT VERIFICATION <br>
 > **Went Wrong:** INSERT WRONG <br>
 
-> ## Entry 6: 
-> **Prompt(s):** "INSERT PROMPT" <br>
+> ## Entry 19: Twist, part 1: Damage multiplier powerup
+> **Prompt(s):** "add a damage multiplier (1.5x) powerup that randomly shows up in the level.", "the powerups should come with the acts and not appear out of nowhere", "again, the powerups should come WITH the attack, as it moving along with the pellets, not static in the middle of the screen", "make it more rare for the powerup to appear, it shouldnt appear every attack phase" <br>
+> **Result:** INSERT RESULT <br>
+> **Verified by:** INSERT VERIFICATION <br>
+> **Went Wrong:** INSERT WRONG <br>
+
+> ## Entry 19: Twist, part 1: Damage multiplier powerup
+> **Prompt(s):** "add a damage multiplier (1.5x) powerup that randomly shows up in the level.", "the powerups should come with the acts and not appear out of nowhere", "again, the powerups should come WITH the attack, as it moving along with the pellets, not static in the middle of the screen", "make it more rare for the powerup to appear, it shouldnt appear every attack phase" <br>
 > **Result:** INSERT RESULT <br>
 > **Verified by:** INSERT VERIFICATION <br>
 > **Went Wrong:** INSERT WRONG <br>
