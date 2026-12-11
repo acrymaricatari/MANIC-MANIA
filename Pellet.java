@@ -58,9 +58,10 @@ class Pellet implements Sprite {
     public void markGrazed() {
         grazed = true;
     }
-    // True once a downward-moving projectile has touched the bottom edge. The
+    // True once a projectile has reached an exit edge (bottom or a side wall). The
     // pellet keeps moving (does not stop); this only records the first touch so
-    // the game loop can time the 3-second pause that follows it.
+    // the game loop can time the 3-second end-of-cycle pause that follows it.
+    // (The name predates diagonal rain, which exits through the sides.)
     private boolean reachedBottom = false;
 
     /*
@@ -140,9 +141,16 @@ class Pellet implements Sprite {
 
         int radius = PixelSprite.HITBOX_RADIUS;
         if (frameW > 0 && frameH > 0) {
-            // Note the first moment a downward-moving pellet reaches the bottom edge.
-            // The pellet does not stop; it keeps travelling past the bottom.
+            // Note the first moment a pellet reaches an exit edge so the game loop can
+            // start the end-of-cycle countdown. This covers the bottom edge (normal
+            // falling pellets) and the side edges (diagonal-rain pellets, which reach a
+            // wall before the bottom on a tall screen). The pellet does not stop.
             if (vy > 0 && this.y + radius >= frameH) {
+                this.reachedBottom = true;
+            }
+            if (vx > 0 && this.x + radius >= frameW) {
+                this.reachedBottom = true;
+            } else if (vx < 0 && this.x - radius <= 0) {
                 this.reachedBottom = true;
             }
             if (this.x < -radius || this.x > frameW + radius

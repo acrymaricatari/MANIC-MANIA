@@ -58,17 +58,18 @@ a shotgun-firing mode, and one that clears all obstacles within the player's rad
 > **Verified by:** ran java Main.java, and the program kept the same performance throughout the whole attack phase, verifying that the objects had not stayed in memory after it passed the border. <br>
 > **Went Wrong:** I had not specified enough on how the program should handle the pellets that left the screen, only being tunnel-visioned to the confines of the screen. <br>
 
-> ## Entry 8 (Score): 
+> ## Entry 8: Score
 > **Prompt(s):** "add a score that increases with each successful hit, and if you slightly graze the pellets" <br>
 > **Result:** Added a score that increases on each successful hit and when the player grazes enemy pellets. <br>
 > **Verified by:** Every single time the player aims at the boss and hits, the score increases. Plus, when the player comes very close to the pellets, it increases the score very marginally, doing as I expected. <br>
 > **Went Wrong:** While it correctly implemented the score incrementer, one issue had prevailed; the grazing score kept increasing even though the player was in its invulnerability state. This occurred due to Zoo Code forgetting to prevent the score increasing when the player is dead. <br>
 
-> ## Entry 4: 
-> **Prompt(s):** "INSERT PROMPT" <br>
-> **Result:** INSERT RESULT <br>
-> **Verified by:** INSERT VERIFICATION <br>
-> **Went Wrong:** INSERT WRONG <br>
+> ## Entry 12: Rendering Level 2 Enemy's Attack Patterns (Medium Difficulty)
+> **Prompt(s):** "for levels 2 and 3, add a new attack pattern called "rain". this rains down a ton of pellets vertically downwards at the player", 
+"rain mode is impossible, randomize the locations that the pellets are placed, and make some come down at different velocities", "these should fall from the top of the screen, not appear into existence" <br>
+> **Result:** At the first prompt, Zoo Code had created an attack pattern that was physically impossible, with zero gaps to fit in between. Not only that, but it wasn't exactly "raining", but moreso falling in the shape of a grid. With that, I sent the second prompt, which helped to specify to Zoo Code what it meant by "rain mode". Unfortunately, the pellets stopped falling from the top and just uncomfortably appeared from thin air, where I made the third prompt to fix that. <br>
+> **Verified by:** Through running the code, an X shaped grid with no gaps to squeeze through was generated, leaving no room for the player to move. At the second prompt, Zoo Code had correctly made random velocities for each pellet, but it started its descent in the middle of the screen, spawning in suddenly. With the final prompt, the pellets fell from the top correctly, and rained down naturally with random velocities for each pellet. <br>
+> **Went Wrong:** When it comes to describing motion, more specifications need to be made. Pellets "raining" down to an AI model may seem like a hurl of arrows being sent from a medieval army all at once, as opposed to natural rain that comes at different intervals and different speeds. <br>
 
 > ## Entry 5: 
 > **Prompt(s):** "INSERT PROMPT" <br>

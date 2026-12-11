@@ -84,23 +84,60 @@ class GamePanel extends JPanel {
     // Game-over state. When the player runs out of lives the world freezes and a
     // "GAME OVER" overlay is shown until the player presses Enter to restart.
     private boolean gameOver = false;
+    // Victory state. Set when the boss on the FINAL level is defeated: the game ends
+    // and a "YOU WIN!" overlay is shown until the player presses Enter to restart.
+    private boolean victory = false;
+    // Level-complete state. When the current boss's health reaches zero the world
+    // freezes and a "LEVEL COMPLETE" overlay is shown; pressing Enter resumes to the
+    // next level (or loops back to the start after the final one).
+    private boolean levelComplete = false;
+    // Index of the level currently being played into `levels`.
+    private int level = 0;
     private static final int STARTING_LIVES = 3;
     // The animation/game timer, held as a field so it keeps ticking to repaint the
-    // game-over overlay and resume after a restart without spawning a second loop.
+    // game-over / level-complete overlays and resume after a restart without spawning
+    // a second loop.
     private Timer gameTimer;
-    // Blueprint parameters for the starting player and enemy, captured once via
-    // defineWorld(). buildWorld() (used at start and on restart) recreates fresh
-    // sprites from them, so a restart yields a brand-new, fully healthy encounter.
+    // Player blueprint (constant across levels), captured via definePlayer().
     private String playerFile;
     private int playerStartX;
     private int playerStartY;
     private boolean playerShowHitbox;
     private int playerScale;
     private boolean playerAnchor;
-    private String enemyFile;
-    private int enemyStartX;
-    private int enemyStartY;
-    private int enemyScale;
+    // The sequence of levels, each describing one boss encounter.
+    private final ArrayList<Level> levels = new ArrayList<>();
+
+    // A single level's boss encounter definition. The player sprite is shared across
+    // all levels; each level varies the enemy's image, position, size, name, and
+    // maximum health so difficulty ramps and the "next level" feels distinct.
+    private static final class Level {
+        final String enemyFile;
+        final int enemyX;
+        final int enemyY;
+        final int enemyScale;
+        final String name;
+        final int maxHealth;
+        final boolean rainEnabled;
+        final double difficulty;
+        final boolean startWithRain;
+        final boolean diagonalEnabled;
+
+        Level(String enemyFile, int enemyX, int enemyY, int enemyScale,
+                String name, int maxHealth, boolean rainEnabled,
+                double difficulty, boolean startWithRain, boolean diagonalEnabled) {
+            this.enemyFile = enemyFile;
+            this.enemyX = enemyX;
+            this.enemyY = enemyY;
+            this.enemyScale = enemyScale;
+            this.name = name;
+            this.maxHealth = maxHealth;
+            this.rainEnabled = rainEnabled;
+            this.difficulty = difficulty;
+            this.startWithRain = startWithRain;
+            this.diagonalEnabled = diagonalEnabled;
+        }
+    }
 
     public GamePanel(Color color) {
         sprites = new ArrayList<>();
@@ -148,9 +185,9 @@ class GamePanel extends JPanel {
                 dt = 4.0;
             }
 
-            // While the game is over, freeze all simulation and just repaint the
-            // overlay (so it stays visible without a second loop running).
-            if (gameOver) {
+            // While the game is over, completed, or won, freeze all simulation and
+            // just repaint the overlay (so it stays visible without a second loop).
+            if (gameOver || levelComplete || victory) {
                 repaint();
                 return;
             }
@@ -189,58 +226,121 @@ class GamePanel extends JPanel {
             }
             // Remove sprites that flagged themselves dead (e.g. off-screen pellets)
             sprites.removeIf(Sprite::isDead);
+            // If every enemy has been destroyed, the current encounter is over. On the
+            // final level this ends the game with a victory; otherwise it shows the
+            // level-complete overlay (handled by the frozen-tick branch above).
+            if (!levels.isEmpty() && allEnemiesDead()) {
+                if (level >= levels.size() - 1) {
+                    victory = true;
+                } else {
+                    levelComplete = true;
+                }
+            }
             repaint();
         });
         gameTimer.start();
     }
 
-    // Capture the blueprint parameters for the starting player and enemy so the
-    // panel can recreate a fresh world via buildWorld() at startup and after restart.
-    public void defineWorld(String playerFile, int px, int py, boolean showHitbox,
-            int pScale, boolean anchor, String enemyFile, int ex, int ey, int eScale) {
-        this.playerFile = playerFile;
-        this.playerStartX = px;
-        this.playerStartY = py;
+    // Capture the (cross-level) player blueprint. Call once before buildWorld().
+    public void definePlayer(String file, int x, int y, boolean showHitbox,
+            int scale, boolean anchorBottomCenter) {
+        this.playerFile = file;
+        this.playerStartX = x;
+        this.playerStartY = y;
         this.playerShowHitbox = showHitbox;
-        this.playerScale = pScale;
-        this.playerAnchor = anchor;
-        this.enemyFile = enemyFile;
-        this.enemyStartX = ex;
-        this.enemyStartY = ey;
-        this.enemyScale = eScale;
+        this.playerScale = scale;
+        this.playerAnchor = anchorBottomCenter;
     }
 
-    // Build (or rebuild) the world from the captured blueprint: a fresh player and a
-    // fully healthy enemy, with all transient state reset. Called once at startup and
-    // again by restart().
+    // Append a boss encounter to the sequence of levels (no diagonal-rain attack).
+    public void addLevel(String enemyFile, int x, int y, int scale,
+            String name, int maxHealth, boolean rainEnabled,
+            double difficulty, boolean startWithRain) {
+        levels.add(new Level(enemyFile, x, y, scale, name, maxHealth, rainEnabled,
+                difficulty, startWithRain, false));
+    }
+
+    // Append a boss encounter with the diagonal-rain attack enabled (level 3).
+    public void addLevel(String enemyFile, int x, int y, int scale,
+            String name, int maxHealth, boolean rainEnabled,
+            double difficulty, boolean startWithRain, boolean diagonalEnabled) {
+        levels.add(new Level(enemyFile, x, y, scale, name, maxHealth, rainEnabled,
+                difficulty, startWithRain, diagonalEnabled));
+    }
+
+    // Build (or rebuild) the world at level 0. Resets lives and score too. Called
+    // once by Main at startup, and again by restart() when starting a fresh run.
     public void buildWorld() {
+        level = 0;
+        score = 0;
+        lives = STARTING_LIVES;
+        buildLevel();
+    }
+
+    // Build the current level: clear sprites, reset transient state, and spawn a
+    // fresh player and boss from the level's blueprint. Score and lives persist
+    // across levels (buildLevel does NOT reset them).
+    private void buildLevel() {
+        if (levels.isEmpty()) {
+            return;
+        }
+        Level lv = levels.get(level);
         sprites.clear();
         pendingAdd.clear();
-        lives = STARTING_LIVES;
         invulnTimerMs = 0;
         invulnBlinkMs = 0;
         playerFireTimerMs = 0.0;
         pauseArmed = false;
         bottomDwellMs = 0.0;
         wavePulseMs = 0.0;
-        score = 0;
         gameOver = false;
+        levelComplete = false;
+        victory = false;
         keysDown.clear();
 
         player = new PixelSprite(playerFile, playerStartX, playerStartY,
                 playerShowHitbox, playerScale, playerAnchor);
         sprites.add(player);
-        sprites.add(new Enemy(enemyFile, enemyStartX, enemyStartY, enemyScale,
-                player, this::spawn));
+        sprites.add(new Enemy(lv.enemyFile, lv.enemyX, lv.enemyY, lv.enemyScale,
+                player, this::spawn, lv.name, lv.maxHealth, lv.rainEnabled,
+                lv.difficulty, lv.startWithRain, lv.diagonalEnabled));
     }
 
-    // Restart after a game over by rebuilding a fresh world from the blueprint.
+    // Handle Enter being pressed: restart from the beginning if the player lost,
+    // or advance to the next level if the current boss has been defeated. Score and
+    // lives carry over between levels; both reset only on a fresh game-over restart.
     private void restart() {
-        if (!gameOver) {
-            return;
+        if (gameOver || victory) {
+            // Both the loss and win end screens restart a brand-new run at level 1.
+            buildWorld();
+            repaint();
+        } else if (levelComplete) {
+            // Reward surviving each boss: grant one extra life before advancing.
+            lives++;
+            level = (level + 1) % Math.max(1, levels.size());
+            buildLevel();
+            repaint();
         }
-        buildWorld();
-        repaint();
+    }
+
+    // True while no living enemy remains. After the boss's health reaches zero it
+    // is removed from the sprite list by removeIf; this is the signal that the
+    // current level has been completed.
+    private boolean allEnemiesDead() {
+        for (Sprite s : sprites) {
+            if (s instanceof Enemy && !s.isDead()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Current level's boss name (for the level-complete overlay).
+    private String currentBossName() {
+        if (level >= 0 && level < levels.size()) {
+            return levels.get(level).name;
+        }
+        return "";
     }
 
     // Action that adds/removes a key code from the pressed set
@@ -480,7 +580,111 @@ class GamePanel extends JPanel {
         drawWavePulse((Graphics2D) g);
         if (gameOver) {
             drawGameOver((Graphics2D) g);
+        } else if (victory) {
+            drawVictory((Graphics2D) g);
+        } else if (levelComplete) {
+            drawLevelComplete((Graphics2D) g);
         }
+    }
+
+    // Draw the YOU WIN overlay: a dark dim, a gold title, a completion message with
+    // the final score, and a prompt to press Enter to play again. Shown after the
+    // boss on the final level is defeated (victory is true).
+    private void drawVictory(Graphics2D g) {
+        int w = getWidth();
+        int h = getHeight();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        Graphics2D g2 = (Graphics2D) g.create();
+        // Dim the frozen world behind the overlay.
+        g2.setColor(new Color(0, 0, 0, 190));
+        g2.fillRect(0, 0, w, h);
+
+        int titleSize = Math.max(36, w / 8);
+        int subSize = Math.max(16, w / 18);
+
+        // Title "YOU WIN!".
+        String title = "YOU WIN!";
+        g2.setFont(new Font("SansSerif", Font.BOLD, titleSize));
+        FontMetrics tfm = g2.getFontMetrics();
+        int tyy = h / 2 - tfm.getDescent();
+        int txx = (w - tfm.stringWidth(title)) / 2;
+        g2.setColor(new Color(120, 90, 0));
+        g2.drawString(title, txx + 2, tyy + 2);
+        g2.setColor(new Color(255, 215, 90));
+        g2.drawString(title, txx, tyy);
+
+        // Completion + final score.
+        g2.setFont(new Font("SansSerif", Font.BOLD, subSize));
+        FontMetrics sfm = g2.getFontMetrics();
+        String done = "All " + levels.size() + " levels cleared!";
+        g2.setColor(Color.WHITE);
+        g2.drawString(done, (w - sfm.stringWidth(done)) / 2, tyy + subSize + 14);
+        String scoreText = "Final Score: " + score;
+        g2.drawString(scoreText, (w - sfm.stringWidth(scoreText)) / 2,
+                tyy + (subSize + 14) * 2);
+
+        // Restart prompt.
+        String prompt = "Press Enter to Play Again";
+        FontMetrics pm = g2.getFontMetrics();
+        g2.setColor(new Color(180, 220, 255));
+        g2.drawString(prompt, (w - pm.stringWidth(prompt)) / 2,
+                tyy + (subSize + 14) * 3);
+
+        g2.dispose();
+    }
+
+    // Draw the LEVEL COMPLETE overlay: a dark dim, a green/gold title, the defeated
+    // boss's name, the current score, and a prompt to press Enter to resume to the
+    // next level. Shown while levelComplete is true.
+    private void drawLevelComplete(Graphics2D g) {
+        int w = getWidth();
+        int h = getHeight();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        Graphics2D g2 = (Graphics2D) g.create();
+        // Dim the frozen world behind the overlay.
+        g2.setColor(new Color(0, 0, 0, 180));
+        g2.fillRect(0, 0, w, h);
+
+        int titleSize = Math.max(30, w / 9);
+        int subSize = Math.max(16, w / 18);
+
+        // Title "LEVEL COMPLETE".
+        String title = "LEVEL COMPLETE";
+        g2.setFont(new Font("SansSerif", Font.BOLD, titleSize));
+        FontMetrics tfm = g2.getFontMetrics();
+        int tyy = h / 2 - tfm.getDescent();
+        int txx = (w - tfm.stringWidth(title)) / 2;
+        g2.setColor(new Color(0, 90, 30));
+        g2.drawString(title, txx + 2, tyy + 2);
+        g2.setColor(new Color(90, 230, 120));
+        g2.drawString(title, txx, tyy);
+
+        // Boss defeated line.
+        String defeated = currentBossName() + " defeated!";
+        g2.setFont(new Font("SansSerif", Font.BOLD, subSize));
+        FontMetrics dfm = g2.getFontMetrics();
+        g2.setColor(Color.WHITE);
+        int line1 = tyy + subSize + 14;
+        g2.drawString(defeated, (w - dfm.stringWidth(defeated)) / 2, line1);
+
+        // Score.
+        String scoreText = "Score: " + score;
+        g2.drawString(scoreText, (w - dfm.stringWidth(scoreText)) / 2,
+                line1 + subSize + 8);
+
+        // Resume prompt.
+        boolean hasNext = levels.size() > 1;
+        String prompt = hasNext ? "Press Enter for Next Level" : "Press Enter to Play Again";
+        FontMetrics pm = g2.getFontMetrics();
+        g2.setColor(new Color(180, 220, 255));
+        g2.drawString(prompt, (w - pm.stringWidth(prompt)) / 2,
+                line1 + (subSize + 8) * 2);
+
+        g2.dispose();
     }
 
     // Draw the GAME OVER overlay: a dark dimming fill, the title, the final score,
@@ -536,7 +740,7 @@ class GamePanel extends JPanel {
         for (Sprite s : sprites) {
             if (s instanceof Enemy && !s.isDead()) {
                 Enemy en = (Enemy) s;
-                totalMax += Enemy.getMaxHealth();
+                totalMax += en.getMaxHealth();
                 totalHealth += en.getHealth();
                 any = true;
             }
@@ -626,6 +830,7 @@ class GamePanel extends JPanel {
         g.setFont(new Font("SansSerif", Font.BOLD, 16));
         g.drawString("Lives: " + Math.max(0, lives), 10, 72);
         g.drawString("Score: " + score, 10, 92);
+        g.drawString("Level: " + (level + 1) + "/" + levels.size(), 10, 112);
     }
 
     // The name of the first living enemy in the world, or an empty string if none.

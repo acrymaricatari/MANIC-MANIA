@@ -31,11 +31,17 @@ public class Main {
             // Initialize GamePanel to be a dark green
             GamePanel panel = new GamePanel(Color.decode("#000000"));
 
-            // Define the starting world (player + enemy blueprint) and build it. The
-            // panel can rebuild this same world after a game over when the player
-            // presses Enter, so the encounter restarts fresh and fully healthy.
-            panel.defineWorld("sprites/player1.png", 50, 50, true, 1, true,
-                    "sprites/spiralmaidenIDLE.png", 250, 40, 2);
+            // Define the player (shared across levels) and the sequence of boss
+            // levels, then build the first one. On game over, pressing Enter restarts
+            // from level 1; defeating a boss shows a level-complete screen whose Enter
+            // advances to the next level.
+            panel.definePlayer("sprites/player1.png", 50, 50, true, 1, true);
+            panel.addLevel("sprites/spiralmaidenIDLE.png", 250, 40, 2,
+                    "Spiral Maiden", 100, false, 1.0, false);
+            panel.addLevel("sprites/emeraldqueenIDLE.png", 250, 40, 2,
+                    "Emerald Queen", 150, true, 1.5, true);
+            panel.addLevel("sprites/stormweeperIDLE.png", 250, 40, 2,
+                    "Storm Sweeper", 200, true, 2.0, false, true);
             panel.buildWorld();
 
             // Set up the frame parameters and make visible
