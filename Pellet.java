@@ -10,8 +10,8 @@ import java.awt.RenderingHints;
  * projectiles (when created with a velocity). Projectiles remove themselves
  * once they leave the screen.
  *
- * @author Purdue CS
- * @version April 10, 2026
+ * @author Colin Sirait
+ * @version December 11, 2026
  */
 
 class Pellet implements Sprite {

@@ -73,18 +73,12 @@ a shotgun-firing mode, and one that clears all obstacles within the player's rad
 
 > ## Entry 15: Title screen
 > **Prompt(s):** "make a title screen with the title of the game and description", "the title is too big, make sure it has a margin" <br>
-> **Result:** INSERT RESULT <br>
-> **Verified by:** INSERT VERIFICATION <br>
-> **Went Wrong:** INSERT WRONG <br>
+> **Result:** After the first prompt, a title screen was created with the title, description, and even an "enter to start" text. However, it was easy to notice that the title screen was not finished, since the title was extending outside of the borders. Once the second prompt was requested, the issue was fixed. <br>
+> **Verified by:** Prior to the second prompt, the value for the title's size was at a large value, but it was switched in favor to a calculation according to the size of the screen (int titleSize = Math.max(24, w / 9);)  <br>
+> **Went Wrong:** ZooCode had wrongly interpreted the bounds of the screen with how big it wanted the text to be. Seemingly, it running the code at the end did not verify that the pixels from the title screen was touching the ends of the screen. <br>
 
 > ## Entry 19: Twist, part 1: Damage multiplier powerup
 > **Prompt(s):** "add a damage multiplier (1.5x) powerup that randomly shows up in the level.", "the powerups should come with the acts and not appear out of nowhere", "again, the powerups should come WITH the attack, as it moving along with the pellets, not static in the middle of the screen", "make it more rare for the powerup to appear, it shouldnt appear every attack phase" <br>
-> **Result:** INSERT RESULT <br>
-> **Verified by:** INSERT VERIFICATION <br>
-> **Went Wrong:** INSERT WRONG <br>
-
-> ## Entry 19: Twist, part 1: Damage multiplier powerup
-> **Prompt(s):** "add a damage multiplier (1.5x) powerup that randomly shows up in the level.", "the powerups should come with the acts and not appear out of nowhere", "again, the powerups should come WITH the attack, as it moving along with the pellets, not static in the middle of the screen", "make it more rare for the powerup to appear, it shouldnt appear every attack phase" <br>
-> **Result:** INSERT RESULT <br>
-> **Verified by:** INSERT VERIFICATION <br>
-> **Went Wrong:** INSERT WRONG <br>
+> **Result:** On the first prompt, the damage multiplier had appeared randomly, but with no motion, and it simply appeared out of the blue in random areas of the screen. Making the second prompt didn't fix that either, as it exhibited the same behavior as the first prompt. The third prompt was when it was finally fixed, and the powerup started moving along with the attacking pellets. With this, the powerup came at every attack phase, basically rendering the exclusivity and rarity of the powerup impossible. The last prompt was made to prevent this. <br>
+> **Verified by:** In the code, there was no function that ZooCode made where it had constantly changed the velocity of the powerup, basically making it a static object. While it correctly called the function to spawn in "randomly" during each attack phase, that was all was done in order to accomplish the motion. <br>
+> **Went Wrong:** The first prompt was the fault of my own, where I didn't specify how it show randomly show up in the level, it just did as it was told and made the powerups suddenly pop up. However, ZooCode completely misinterpreted my second prompt, wasting time and resources, since it basically produced the same exact result of the first prompt. Additionally, with the random parameter, I never specified what the randomness was based on, leaving the blame to me.  <br>

@@ -8,8 +8,8 @@ import java.util.Random;
  *   - An aimed fan of pellets centered on the player's current position.
  *   - A rotating spiral stream of pellets (omni-directional).
  *
- * @author Purdue CS
- * @version April 10, 2026
+ * @author Colin Sirait
+ * @version December 11, 2026
  */
 
 class Enemy extends PixelSprite {

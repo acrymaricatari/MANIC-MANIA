@@ -21,8 +21,8 @@ import java.awt.RenderingHints;
  * The pickup is culled once it leaves the play area (it does not damage the player
  * on contact).
  *
- * @author Purdue CS
- * @version April 10, 2026
+ * @author Colin Sirait
+ * @version December 11, 2026
  */
 
 class PowerUp implements Sprite {

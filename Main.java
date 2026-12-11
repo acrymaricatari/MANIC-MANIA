@@ -6,8 +6,8 @@ import javax.swing.*;
  * Creates the SwingUtilities invoke later
  * Initializes the GamePanel object and adds sprites
  *
- * @author Purdue CS
- * @version April 10, 2026
+ * @author Colin Sirait
+ * @version December 11, 2026
  */
 
 public class Main {
@@ -26,7 +26,7 @@ public class Main {
     private static void createGUI() {
         SwingUtilities.invokeLater(() -> {
             // Initialize JFrame
-            JFrame frame = new JFrame("Sprite Example");
+            JFrame frame = new JFrame("MANIC MANIA");
 
             // Initialize GamePanel to be a dark green
             GamePanel panel = new GamePanel(Color.decode("#000000"));

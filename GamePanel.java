@@ -17,8 +17,8 @@ import javax.swing.Timer;
  * A class that extends JPanel
  * Constructor sets background color, initializes the sprite array, and starts an animation timer
  *
- * @author Purdue CS
- * @version April 10, 2026
+ * @author Colin Sirait
+ * @version December 11, 2026
  */
 
 class GamePanel extends JPanel {
@@ -853,20 +853,24 @@ class GamePanel extends JPanel {
         int tyy = (int) (h * 0.22);
         int txx = (w - tfm.stringWidth(title)) / 2;
         g2.setColor(new Color(120, 0, 0));
-        g2.drawString(title, txx + 3, tyy + 3);
+        g2.drawString(title, txx + 3, tyy + 40);
         g2.setColor(new Color(255, 70, 70));
-        g2.drawString(title, txx, tyy);
+        g2.drawString(title, txx, tyy + 37);
 
         // Description + controls, centered below the title.
         g2.setFont(new Font("SansSerif", Font.BOLD, descSize));
         FontMetrics dfm = g2.getFontMetrics();
         String[] desc = {
-            "Blast through 3 boss gauntlets in this",
-            "bullet-hell survival challenge. Weave,",
-            "graze, and survive to claim victory!",
-            "",
-            "Move: Arrows / WASD",
-            "Fire: Automatic"
+            "A Bullet Hell Boss Rush",
+            "Move:  WASD  or  Arrow Keys",
+            "Weave to line your shots up on the boss.",
+            "The closer you are, the more damage you do!",
+            "Each level gives you an extra life!",
+            "Powerups:",
+            "  [SG] Shotgun - pellets spray outward",
+            "  [CLR] Clear - wipes nearby bullets",
+            "  [1.5x] Damage - big damage multiplier",
+            "3 bosses. Tighter gaps and different", "attack paterns for each stage.", "Survive & destroy!",
         };
         int dy = tyy + tfm.getAscent() + 30;
         g2.setColor(Color.WHITE);
@@ -874,7 +878,7 @@ class GamePanel extends JPanel {
             if (!line.isEmpty()) {
                 g2.drawString(line, (w - dfm.stringWidth(line)) / 2, dy);
             }
-            dy += descSize + 10;
+            dy += descSize + 5;
         }
 
         // Start prompt, pulsing in brightness at the bottom third.

@@ -8,8 +8,8 @@ import javax.imageio.ImageIO;
  * PixelSprite class
  * An example sprite class that reads from a PNG file and has a default animation
  *
- * @author Purdue CS
- * @version April 10, 2026
+ * @author Colin Sirait
+ * @version December 11, 2026
  */
 
 class PixelSprite implements Sprite {
