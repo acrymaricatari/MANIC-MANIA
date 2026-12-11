@@ -52,17 +52,17 @@ a shotgun-firing mode, and one that clears all obstacles within the player's rad
 > **Verified by:** ran java Main.java, used arrow keys which moved the player, and used WASD, which moved the player with console commands popping up. The player also cannot go beyond the walls, verifying the collision feature.<br>
 > **Went Wrong:** Zoo Code knew more than me when it came to diagnosing the issue, where I was wrong in believing that the message was an actual error. However, in trying to silence said message, it failed in its attempts and the message still lingers. <br>
 
-> ## Entry 2: 
-> **Prompt(s):** "INSERT PROMPT" <br>
-> **Result:** INSERT RESULT <br>
-> **Verified by:** INSERT VERIFICATION <br>
-> **Went Wrong:** INSERT WRONG <br>
+> ## Entry 5: Rendering Level 1 Enemy's Attack Patterns (Easy Difficulty)
+> **Prompt(s):** "make another attack pattern where it shoots the pellets in a spiral pattern. alternate between these attacks randomly", "each pellet object needs to be deleted once it passes the border" <br>
+> **Result:** It created the spiral pattern, however, I noticed that there was no command to remove the pellet sprites once it passed the screen borders. With that, I REJECTED the command, and wrote the second prompt. With the second prompt, it correctly gave a command that removed the sprites upon crossing the border. <br>
+> **Verified by:** ran java Main.java, and the program kept the same performance throughout the whole attack phase, verifying that the objects had not stayed in memory after it passed the border. <br>
+> **Went Wrong:** I had not specified enough on how the program should handle the pellets that left the screen, only being tunnel-visioned to the confines of the screen. <br>
 
-> ## Entry 3: 
-> **Prompt(s):** "INSERT PROMPT" <br>
-> **Result:** INSERT RESULT <br>
-> **Verified by:** INSERT VERIFICATION <br>
-> **Went Wrong:** INSERT WRONG <br>
+> ## Entry 8 (Score): 
+> **Prompt(s):** "add a score that increases with each successful hit, and if you slightly graze the pellets" <br>
+> **Result:** Added a score that increases on each successful hit and when the player grazes enemy pellets. <br>
+> **Verified by:** Every single time the player aims at the boss and hits, the score increases. Plus, when the player comes very close to the pellets, it increases the score very marginally, doing as I expected. <br>
+> **Went Wrong:** While it correctly implemented the score incrementer, one issue had prevailed; the grazing score kept increasing even though the player was in its invulnerability state. This occurred due to Zoo Code forgetting to prevent the score increasing when the player is dead. <br>
 
 > ## Entry 4: 
 > **Prompt(s):** "INSERT PROMPT" <br>

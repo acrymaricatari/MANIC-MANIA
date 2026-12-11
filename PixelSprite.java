@@ -19,6 +19,9 @@ class PixelSprite implements Sprite {
     protected double y;
     // Movement speed in pixels per timer tick
     private static final int SPEED = 8;
+    // Radius (in pixels) of the player's circular hitbox. Shared so other
+    // elements (e.g. pellets) can mirror exactly the same size.
+    public static final int HITBOX_RADIUS = 6;
     // Most recent frame dimensions, used to keep the sprite on-screen
     protected int frameW = 0;
     protected int frameH = 0;
@@ -31,6 +34,11 @@ class PixelSprite implements Sprite {
     private final boolean showHitbox;
     // Size multiplier applied to the base display size (1 = normal, 3 = three times bigger)
     private final int scale;
+    // When true, the sprite snaps to the bottom-center of the frame on its first
+    // draw (once the frame size is known), then behaves normally. Used for the player.
+    private final boolean anchorBottomCenter;
+    // Guards the one-time bottom-center snap so it only happens on the first draw.
+    private boolean anchored = false;
 
     /*
      * PixelSprite constructor - takes an image filename, reads the image file and stores it.
@@ -53,10 +61,21 @@ class PixelSprite implements Sprite {
      * scale multiplies the base display size (e.g. 3 renders three times bigger)
      */
     public PixelSprite(String filename, int x, int y, boolean showHitbox, int scale) {
+        this(filename, x, y, showHitbox, scale, false);
+    }
+
+    /*
+     * PixelSprite constructor with hitbox, size, and bottom-center anchor control.
+     * anchorBottomCenter true places the sprite at the bottom-center of the screen
+     * on its first draw, using the real frame size once it becomes known.
+     */
+    public PixelSprite(String filename, int x, int y, boolean showHitbox, int scale,
+            boolean anchorBottomCenter) {
         this.x = x;
         this.y = y;
         this.showHitbox = showHitbox;
         this.scale = scale;
+        this.anchorBottomCenter = anchorBottomCenter;
         try {
             image = ImageIO.read(new File(filename));
         } catch (IOException e) {
@@ -88,6 +107,17 @@ class PixelSprite implements Sprite {
         // Draw the image scaled down to a small fixed size (no animation bobbing)
         this.displayW = (frameW / 8) * this.scale;
         this.displayH = this.displayW;
+
+        // On the first draw (now that the real frame size is known), snap the player
+        // to the bottom-center of the screen.
+        if (anchorBottomCenter && !anchored && frameW > 0 && frameH > 0) {
+            this.x = (frameW - this.displayW) / 2.0;
+            this.y = frameH - this.displayH;
+            px = (int) this.x;
+            py = (int) this.y;
+            anchored = true;
+        }
+
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
                 RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
         g.drawImage(image, px, py, this.displayW, this.displayH, null);
@@ -97,7 +127,7 @@ class PixelSprite implements Sprite {
         if (showHitbox) {
             int cx = px + displayW / 2;
             int cy = py + displayH / 2;
-            int radius = 6;
+            int radius = HITBOX_RADIUS;
             g.setColor(Color.RED);
             g.fillOval(cx - radius, cy - radius, radius * 2, radius * 2);
             g.setColor(Color.WHITE);
@@ -116,6 +146,17 @@ class PixelSprite implements Sprite {
     @Override
     public double getY() {
         return this.y;
+    }
+
+    // Center of the displayed sprite on screen
+    @Override
+    public double getCenterX() {
+        return this.x + this.displayW / 2.0;
+    }
+
+    @Override
+    public double getCenterY() {
+        return this.y + this.displayH / 2.0;
     }
 
     // Move the sprite by a pixel delta, clamped so it stays on-screen
@@ -142,5 +183,15 @@ class PixelSprite implements Sprite {
     // Number of pixels the sprite moves per key press
     public static int getSpeed() {
         return SPEED;
+    }
+
+    // Displayed width/height (in pixels) of the sprite after scaling, used for
+    // bounding-box collision tests against projectiles.
+    public int getDisplayW() {
+        return displayW;
+    }
+
+    public int getDisplayH() {
+        return displayH;
     }
 }

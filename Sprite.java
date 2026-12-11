@@ -25,4 +25,19 @@ public interface Sprite {
     // dt is the elapsed time in seconds since the previous frame.
     default void update(double dt) {
     }
+
+    // Center of the sprite in screen coordinates. Defaults to (x, y); PixelSprite
+    // overrides this to account for the displayed image size.
+    default double getCenterX() {
+        return getX();
+    }
+
+    default double getCenterY() {
+        return getY();
+    }
+
+    // If true, the game loop should remove this sprite next tick. Defaults to false.
+    default boolean isDead() {
+        return false;
+    }
 }

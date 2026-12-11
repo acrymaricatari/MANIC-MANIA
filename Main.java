@@ -31,11 +31,12 @@ public class Main {
             // Initialize GamePanel to be a dark green
             GamePanel panel = new GamePanel(Color.decode("#000000"));
 
-            // Add the player sprite loaded from the sprites folder (shows its hitbox)
-            panel.addSprite(new PixelSprite("sprites/player1.png", 50, 50, true));
-
-            // Add the spiral maiden as a self-moving enemy, 3x size, drifting near the top
-            panel.addSprite(new Enemy("sprites/spiralmaidenIDLE.png", 250, 60, 3));
+            // Define the starting world (player + enemy blueprint) and build it. The
+            // panel can rebuild this same world after a game over when the player
+            // presses Enter, so the encounter restarts fresh and fully healthy.
+            panel.defineWorld("sprites/player1.png", 50, 50, true, 1, true,
+                    "sprites/spiralmaidenIDLE.png", 250, 40, 2);
+            panel.buildWorld();
 
             // Set up the frame parameters and make visible
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
